@@ -2,35 +2,24 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chessboard } from "react-chessboard";
 
 import { CUSTOM_PIECES } from "./CustomPieces";
+import {
+  compareFenAndRenderedPieces,
+  fenPieceToPieceCode,
+  fenToPieceMap,
+  isCapturedPieceRender,
+} from "./chessBoardPosition";
 import { getClassificationStyle } from "../utils/moveClassifications";
 
 const MOVE_ANIMATION_DURATION = 240;
 const DEFAULT_DARK_SQUARE_STYLE = { backgroundColor: "#769656" };
 const DEFAULT_LIGHT_SQUARE_STYLE = { backgroundColor: "#eeeed2" };
 const MemoizedReactChessboard = memo(Chessboard);
+const samePiecePlacement = (leftFen, rightFen) =>
+  JSON.stringify(fenToPieceMap(leftFen)) === JSON.stringify(fenToPieceMap(rightFen));
 const getReducedMotionPreference = () =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const fenToPieceMap = (fen) => {
-  const placement = fen?.split(" ")[0];
-  if (!placement) return {};
-
-  const pieces = {};
-  placement.split("/").forEach((row, rowIndex) => {
-    let file = 0;
-    for (const character of row) {
-      if (/\d/.test(character)) {
-        file += Number(character);
-      } else {
-        pieces[`${String.fromCharCode(97 + file)}${8 - rowIndex}`] = character;
-        file += 1;
-      }
-    }
-  });
-  return pieces;
-};
 
 const CASTLE_TRANSITIONS = [
   { kingFrom: "e1", kingTo: "g1", rookFrom: "h1", rookTo: "f1", king: "K", rook: "R" },
@@ -143,8 +132,8 @@ function ChessBoard({
     manualDrop: false,
   };
   const [boardPosition, setBoardPosition] = useState(initialPosition);
+  const [previousFen, setPreviousFen] = useState(fen);
   const boardPositionRef = useRef(initialPosition);
-  const previousFenRef = useRef(fen);
   const requestedFenRef = useRef(fen);
   const animationQueueRef = useRef([]);
   const isAnimatingRef = useRef(false);
@@ -153,14 +142,10 @@ function ChessBoard({
   const manualPositionRef = useRef(false);
 
   const previousPosition = useMemo(
-    () => fenToPieceMap(previousFenRef.current),
-    [boardPosition.fen],
+    () => fenToPieceMap(previousFen),
+    [previousFen],
   );
   const currentPosition = useMemo(() => fenToPieceMap(boardPosition.fen), [boardPosition.fen]);
-
-  useEffect(() => {
-    previousFenRef.current = boardPosition.fen;
-  }, [boardPosition.fen]);
 
   const updatePossibleMoves = useCallback((nextMoves) => {
     setPossibleMoves((currentMoves) => {
@@ -197,6 +182,7 @@ function ChessBoard({
       animationTimerRef.current = null;
       isAnimatingRef.current = false;
       activeFromFenRef.current = null;
+      setPreviousFen(boardPositionRef.current.fen);
       const nextPosition = { ...position, animationDuration: 0, manualDrop: true };
       boardPositionRef.current = nextPosition;
       setBoardPosition(nextPosition);
@@ -240,7 +226,9 @@ function ChessBoard({
         return;
       }
 
-      activeFromFenRef.current = boardPositionRef.current.fen;
+      const previousFen = boardPositionRef.current.fen;
+      setPreviousFen(previousFen);
+      activeFromFenRef.current = previousFen;
       boardPositionRef.current = nextPosition;
       setBoardPosition(nextPosition);
       setSelectedSquare(null);
@@ -261,6 +249,70 @@ function ChessBoard({
   useEffect(() => () => {
     if (animationTimerRef.current) clearTimeout(animationTimerRef.current);
   }, []);
+
+  // Compare settled React Chessboard piece nodes to the authoritative chess.js
+  // position. Checking visibility as well as presence catches pieces retained
+  // in the DOM but hidden by a stale capture animation class.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+
+    let timer;
+    let attempts = 0;
+    let cancelled = false;
+
+    const verifyRenderedPosition = () => {
+      if (cancelled) return;
+
+      const boardFen = boardPositionRef.current.fen;
+      const isSettled =
+        !isAnimatingRef.current && samePiecePlacement(boardFen, fen);
+
+      if (!isSettled && attempts < 200) {
+        attempts += 1;
+        timer = setTimeout(verifyRenderedPosition, 50);
+        return;
+      }
+
+      const gameFen = gameRef?.current?.fen?.() ?? fen;
+      const renderedPieces = Array.from(
+        containerRef.current?.querySelectorAll("[data-piece]") ?? [],
+        (element) => {
+          const captureElement = element.querySelector(".chess-piece-capture");
+          const pieceStyle = window.getComputedStyle(element);
+          const captureStyle = captureElement && window.getComputedStyle(captureElement);
+          return {
+            square: element.closest("[data-square]")?.getAttribute("data-square"),
+            piece: element.getAttribute("data-piece"),
+            visible:
+              pieceStyle.display !== "none" &&
+              pieceStyle.visibility !== "hidden" &&
+              Number(pieceStyle.opacity) > 0.01 &&
+              (!captureStyle || Number(captureStyle.opacity) > 0.01),
+          };
+        },
+      );
+      const comparison = compareFenAndRenderedPieces(gameFen, renderedPieces);
+      const gameMatchesProp = samePiecePlacement(gameFen, fen);
+      const boardMatchesProp = samePiecePlacement(boardFen, fen);
+
+      console.assert(
+        comparison.matches && gameMatchesProp && boardMatchesProp,
+        "[ChessBoard] rendered pieces differ from the chess.js position",
+        {
+          gameFen,
+          propFen: fen,
+          boardFen,
+          ...comparison,
+        },
+      );
+    };
+
+    timer = setTimeout(verifyRenderedPosition, MOVE_ANIMATION_DURATION + 50);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [boardPosition.fen, fen, gameRef]);
 
   useEffect(() => {
     setVisibleLabel(null);
@@ -338,14 +390,24 @@ function ChessBoard({
   );
 
   const customPieces = useMemo(() => {
+    // The destination square changes from victim to capturer; only the victim
+    // should keep the capture fade class while React Chessboard finishes moving.
+    const capturedPieceCode = fenPieceToPieceCode(
+      previousPosition[boardPosition.captureSquare],
+    );
+
     return Object.fromEntries(
       Object.entries(CUSTOM_PIECES).map(([pieceCode, renderPiece]) => [
         pieceCode,
         ({ squareWidth, square }) => {
-          const fadeCapturedPiece =
-            isCaptureToFade &&
-            !boardPosition.manualDrop &&
-            square === boardPosition.captureSquare;
+          const fadeCapturedPiece = isCapturedPieceRender({
+            isCaptureToFade,
+            manualDrop: boardPosition.manualDrop,
+            square,
+            captureSquare: boardPosition.captureSquare,
+            pieceCode,
+            capturedPieceCode,
+          });
           return (
             <div
               key={fadeCapturedPiece ? `capture-${boardPosition.captureAnimationId}` : `${pieceCode}-${square}`}
@@ -365,7 +427,13 @@ function ChessBoard({
         },
       ]),
     );
-  }, [boardPosition.captureAnimationId, boardPosition.captureSquare, isCaptureToFade]);
+  }, [
+    boardPosition.captureAnimationId,
+    boardPosition.captureSquare,
+    boardPosition.manualDrop,
+    isCaptureToFade,
+    previousPosition,
+  ]);
 
   const handlePieceDrop = useCallback(
     (sourceSquare, targetSquare) => {
