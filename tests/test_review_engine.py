@@ -4,6 +4,7 @@ Centipawn Evaluation, and Coach Commentary.
 """
 
 import chess
+
 from review_engine import (
     _captured_square,
     _cp_loss_from_scores,
@@ -24,7 +25,9 @@ def test_material_count_initial_position():
 
 def test_material_count_advantage():
     """Board where White captures Black's queen must reflect +9 material advantage."""
-    board = chess.Board("rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")  # Black queen removed
+    board = chess.Board(
+        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    )  # Black queen removed
     assert material_count(board) == 9
 
 
@@ -61,66 +64,84 @@ def test_classify_move_thresholds():
     suboptimal_move = chess.Move.from_uci("a2a3")
 
     # Played move matches engine's best choice
-    assert classify_move(
-        move=dummy_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=0,
-        material_before=0,
-        material_after=0,
-    ) == "Best"
+    assert (
+        classify_move(
+            move=dummy_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=0,
+            material_before=0,
+            material_after=0,
+        )
+        == "Best"
+    )
 
     # Played move deviates from best move: evaluate centipawn loss
-    assert classify_move(
-        move=suboptimal_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=15,
-        material_before=0,
-        material_after=0,
-    ) == "Excellent"
+    assert (
+        classify_move(
+            move=suboptimal_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=15,
+            material_before=0,
+            material_after=0,
+        )
+        == "Excellent"
+    )
 
-    assert classify_move(
-        move=suboptimal_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=45,
-        material_before=0,
-        material_after=0,
-    ) == "Good"
+    assert (
+        classify_move(
+            move=suboptimal_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=45,
+            material_before=0,
+            material_after=0,
+        )
+        == "Good"
+    )
 
-    assert classify_move(
-        move=suboptimal_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=90,
-        material_before=0,
-        material_after=0,
-    ) == "Inaccuracy"
+    assert (
+        classify_move(
+            move=suboptimal_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=90,
+            material_before=0,
+            material_after=0,
+        )
+        == "Inaccuracy"
+    )
 
-    assert classify_move(
-        move=suboptimal_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=220,
-        material_before=0,
-        material_after=0,
-    ) == "Mistake"
+    assert (
+        classify_move(
+            move=suboptimal_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=220,
+            material_before=0,
+            material_after=0,
+        )
+        == "Mistake"
+    )
 
-    assert classify_move(
-        move=suboptimal_move,
-        best_move=best_move,
-        score_before=None,
-        score_after=None,
-        cp_loss=450,
-        material_before=0,
-        material_after=0,
-    ) == "Blunder"
+    assert (
+        classify_move(
+            move=suboptimal_move,
+            best_move=best_move,
+            score_before=None,
+            score_after=None,
+            cp_loss=450,
+            material_before=0,
+            material_after=0,
+        )
+        == "Blunder"
+    )
 
 
 def _white_score(cp):
@@ -141,22 +162,23 @@ def test_expected_points_classifications():
     ]
 
     for after_cp, expected_label in cases:
-        assert classify_move(
-            move,
-            best_move,
-            _white_score(0),
-            _white_score(after_cp),
-            cp_loss=abs(after_cp),
-            material_before=0,
-            material_after=0,
-        ) == expected_label
+        assert (
+            classify_move(
+                move,
+                best_move,
+                _white_score(0),
+                _white_score(after_cp),
+                cp_loss=abs(after_cp),
+                material_before=0,
+                material_after=0,
+            )
+            == expected_label
+        )
 
 
 def test_forced_and_theory_precedence():
     move = chess.Move.from_uci("e2e4")
-    forced = classify_move(
-        move, None, None, None, 900, 0, 0, legal_move_count=1
-    )
+    forced = classify_move(move, None, None, None, 900, 0, 0, legal_move_count=1)
     book = classify_move(move, None, None, None, 900, 0, 0, is_book_move=True)
     forced_book = classify_move(
         move, None, None, None, 900, 0, 0, legal_move_count=1, is_book_move=True
@@ -172,102 +194,126 @@ def test_checkmate_move_is_best_and_losing_a_forced_mate_is_missed_mate():
     after = before.copy()
     after.push(mate_move)
     assert after.is_checkmate()
-    assert classify_move(
-        mate_move,
-        None,
-        _white_score(500),
-        chess.engine.Mate(0),
-        0,
-        0,
-        0,
-        board_before=before,
-        board_after=after,
-    ) == "Best"
+    assert (
+        classify_move(
+            mate_move,
+            None,
+            _white_score(500),
+            chess.engine.Mate(0),
+            0,
+            0,
+            0,
+            board_before=before,
+            board_after=after,
+        )
+        == "Best"
+    )
 
-    assert classify_move(
-        chess.Move.from_uci("f7e8"),
-        chess.Move.from_uci("f7g7"),
-        chess.engine.Mate(3),
-        _white_score(-100),
-        1000,
-        0,
-        0,
-    ) == "Missed Mate"
+    assert (
+        classify_move(
+            chess.Move.from_uci("f7e8"),
+            chess.Move.from_uci("f7g7"),
+            chess.engine.Mate(3),
+            _white_score(-100),
+            1000,
+            0,
+            0,
+        )
+        == "Missed Mate"
+    )
 
     # A forced mate against the mover is not a missed win. The move escaped
     # the mate horizon in this synthetic evaluation and should not get Missed Mate.
-    assert classify_move(
-        chess.Move.from_uci("e2e4"),
-        chess.Move.from_uci("d2d4"),
-        chess.engine.Mate(-3),
-        _white_score(-100),
-        0,
-        0,
-        0,
-    ) == "Best"
+    assert (
+        classify_move(
+            chess.Move.from_uci("e2e4"),
+            chess.Move.from_uci("d2d4"),
+            chess.engine.Mate(-3),
+            _white_score(-100),
+            0,
+            0,
+            0,
+        )
+        == "Best"
+    )
 
 
 def test_mate_in_n_distance_is_not_flattened_to_a_zero_loss():
     move = chess.Move.from_uci("e2e4")
-    assert classify_move(
-        move,
-        chess.Move.from_uci("d2d4"),
-        chess.engine.Mate(2),
-        chess.engine.Mate(4),
-        200,
-        0,
-        0,
-    ) == "Good"
+    assert (
+        classify_move(
+            move,
+            chess.Move.from_uci("d2d4"),
+            chess.engine.Mate(2),
+            chess.engine.Mate(4),
+            200,
+            0,
+            0,
+        )
+        == "Good"
+    )
 
     # A defender is penalized when the forced mate gets closer, but preserving
     # or extending the unavoidable mate is not treated as a new mistake.
-    assert classify_move(
-        move,
-        chess.Move.from_uci("d2d4"),
-        chess.engine.Mate(-3),
-        chess.engine.Mate(-2),
-        100,
-        0,
-        0,
-    ) == "Excellent"
-    assert classify_move(
-        move,
-        chess.Move.from_uci("d2d4"),
-        chess.engine.Mate(-3),
-        chess.engine.Mate(-5),
-        0,
-        0,
-        0,
-    ) == "Best"
+    assert (
+        classify_move(
+            move,
+            chess.Move.from_uci("d2d4"),
+            chess.engine.Mate(-3),
+            chess.engine.Mate(-2),
+            100,
+            0,
+            0,
+        )
+        == "Excellent"
+    )
+    assert (
+        classify_move(
+            move,
+            chess.Move.from_uci("d2d4"),
+            chess.engine.Mate(-3),
+            chess.engine.Mate(-5),
+            0,
+            0,
+            0,
+        )
+        == "Best"
+    )
 
 
 def test_miss_uses_the_previous_opponents_error():
     move = chess.Move.from_uci("e2e4")
-    assert classify_move(
-        move,
-        chess.Move.from_uci("d2d4"),
-        _white_score(0),
-        _white_score(-137),
-        137,
-        0,
-        0,
-        previous_win_percent_loss=0.15,
-    ) == "Miss"
+    assert (
+        classify_move(
+            move,
+            chess.Move.from_uci("d2d4"),
+            _white_score(0),
+            _white_score(-137),
+            137,
+            0,
+            0,
+            previous_win_percent_loss=0.15,
+        )
+        == "Miss"
+    )
 
 
 def test_missed_win_threshold_is_relative_to_black_too():
     move = chess.Move.from_uci("b8c6")
     before = chess.Board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1")
-    assert classify_move(
-        move,
-        chess.Move.from_uci("g8f6"),
-        _white_score(-800),
-        _white_score(0),
-        800,
-        0,
-        0,
-        board_before=before,
-    ) == "Missed Win"
+    assert (
+        classify_move(
+            move,
+            chess.Move.from_uci("g8f6"),
+            _white_score(-800),
+            _white_score(0),
+            800,
+            0,
+            0,
+            board_before=before,
+        )
+        == "Missed Win"
+    )
 
 
 def test_great_requires_a_critical_best_move():
@@ -275,19 +321,22 @@ def test_great_requires_a_critical_best_move():
     move = chess.Move.from_uci("e2e4")
     after = board.copy()
     after.push(move)
-    assert classify_move(
-        move,
-        move,
-        _white_score(800),
-        _white_score(200),
-        600,
-        0,
-        0,
-        best_score=_white_score(800),
-        second_score=_white_score(-800),
-        board_before=board,
-        board_after=after,
-    ) == "Great"
+    assert (
+        classify_move(
+            move,
+            move,
+            _white_score(800),
+            _white_score(200),
+            600,
+            0,
+            0,
+            best_score=_white_score(800),
+            second_score=_white_score(-800),
+            board_before=board,
+            board_after=after,
+        )
+        == "Great"
+    )
 
 
 def test_brilliant_requires_a_sound_new_piece_offer_not_a_multipv_gap_alone():
@@ -295,20 +344,23 @@ def test_brilliant_requires_a_sound_new_piece_offer_not_a_multipv_gap_alone():
     move = chess.Move.from_uci("d1a4")
     after = board.copy()
     after.push(move)
-    assert classify_move(
-        move,
-        move,
-        _white_score(100),
-        _white_score(300),
-        0,
-        4,
-        4,
-        best_score=_white_score(300),
-        second_score=_white_score(-200),
-        board_before=board,
-        board_after=after,
-        brilliant_cp_gap=1,
-    ) == "Brilliant"
+    assert (
+        classify_move(
+            move,
+            move,
+            _white_score(100),
+            _white_score(300),
+            0,
+            4,
+            4,
+            best_score=_white_score(300),
+            second_score=_white_score(-200),
+            board_before=board,
+            board_after=after,
+            brilliant_cp_gap=1,
+        )
+        == "Brilliant"
+    )
 
     # Mirror the sacrifice for Black to ensure material/evaluation signs are
     # handled from the mover's point of view.
@@ -316,19 +368,22 @@ def test_brilliant_requires_a_sound_new_piece_offer_not_a_multipv_gap_alone():
     black_move = chess.Move.from_uci("d8a5")
     black_after = black_board.copy()
     black_after.push(black_move)
-    assert classify_move(
-        black_move,
-        black_move,
-        _white_score(-100),
-        _white_score(-300),
-        0,
-        4,
-        4,
-        best_score=_white_score(-300),
-        second_score=_white_score(200),
-        board_before=black_board,
-        board_after=black_after,
-    ) == "Brilliant"
+    assert (
+        classify_move(
+            black_move,
+            black_move,
+            _white_score(-100),
+            _white_score(-300),
+            0,
+            4,
+            4,
+            best_score=_white_score(-300),
+            second_score=_white_score(200),
+            board_before=black_board,
+            board_after=black_after,
+        )
+        == "Brilliant"
+    )
 
     # The old raw-gap shortcut would have called this brilliant despite there
     # being no sacrifice; it now remains Great at most.
@@ -336,20 +391,23 @@ def test_brilliant_requires_a_sound_new_piece_offer_not_a_multipv_gap_alone():
     ordinary = chess.Move.from_uci("e2e4")
     ordinary_after = start.copy()
     ordinary_after.push(ordinary)
-    assert classify_move(
-        ordinary,
-        ordinary,
-        _white_score(100),
-        _white_score(150),
-        0,
-        0,
-        0,
-        best_score=_white_score(1000),
-        second_score=_white_score(-1000),
-        board_before=start,
-        board_after=ordinary_after,
-        brilliant_cp_gap=1,
-    ) == "Great"
+    assert (
+        classify_move(
+            ordinary,
+            ordinary,
+            _white_score(100),
+            _white_score(150),
+            0,
+            0,
+            0,
+            best_score=_white_score(1000),
+            second_score=_white_score(-1000),
+            board_before=start,
+            board_after=ordinary_after,
+            brilliant_cp_gap=1,
+        )
+        == "Great"
+    )
 
 
 def test_free_capture_is_not_a_great_move():
@@ -358,19 +416,22 @@ def test_free_capture_is_not_a_great_move():
     assert move in board.legal_moves
     after = board.copy()
     after.push(move)
-    assert classify_move(
-        move,
-        move,
-        _white_score(100),
-        _white_score(300),
-        0,
-        0,
-        0,
-        best_score=_white_score(300),
-        second_score=_white_score(-300),
-        board_before=board,
-        board_after=after,
-    ) == "Best"
+    assert (
+        classify_move(
+            move,
+            move,
+            _white_score(100),
+            _white_score(300),
+            0,
+            0,
+            0,
+            best_score=_white_score(300),
+            second_score=_white_score(-300),
+            board_before=board,
+            board_after=after,
+        )
+        == "Best"
+    )
 
 
 def test_castling_en_passant_and_promotion_stay_ordinary_best_moves():
@@ -379,17 +440,20 @@ def test_castling_en_passant_and_promotion_stay_ordinary_best_moves():
     assert castle in castle_board.legal_moves
     castle_after = castle_board.copy()
     castle_after.push(castle)
-    assert classify_move(
-        castle,
-        castle,
-        _white_score(100),
-        _white_score(100),
-        0,
-        0,
-        0,
-        board_before=castle_board,
-        board_after=castle_after,
-    ) == "Best"
+    assert (
+        classify_move(
+            castle,
+            castle,
+            _white_score(100),
+            _white_score(100),
+            0,
+            0,
+            0,
+            board_before=castle_board,
+            board_after=castle_after,
+        )
+        == "Best"
+    )
 
     ep_board = chess.Board("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2")
     en_passant = chess.Move.from_uci("e5d6")
@@ -397,37 +461,43 @@ def test_castling_en_passant_and_promotion_stay_ordinary_best_moves():
     assert _captured_square(ep_board, en_passant) == chess.D5
     ep_after = ep_board.copy()
     ep_after.push(en_passant)
-    assert classify_move(
-        en_passant,
-        en_passant,
-        _white_score(100),
-        _white_score(100),
-        0,
-        0,
-        0,
-        best_score=_white_score(100),
-        second_score=_white_score(-100),
-        board_before=ep_board,
-        board_after=ep_after,
-    ) == "Best"
+    assert (
+        classify_move(
+            en_passant,
+            en_passant,
+            _white_score(100),
+            _white_score(100),
+            0,
+            0,
+            0,
+            best_score=_white_score(100),
+            second_score=_white_score(-100),
+            board_before=ep_board,
+            board_after=ep_after,
+        )
+        == "Best"
+    )
 
     promotion_board = chess.Board("7k/P7/8/8/8/8/8/7K w - - 0 1")
     promotion = chess.Move.from_uci("a7a8q")
     promotion_after = promotion_board.copy()
     promotion_after.push(promotion)
-    assert classify_move(
-        promotion,
-        promotion,
-        _white_score(100),
-        _white_score(300),
-        0,
-        0,
-        0,
-        best_score=_white_score(300),
-        second_score=_white_score(-300),
-        board_before=promotion_board,
-        board_after=promotion_after,
-    ) == "Best"
+    assert (
+        classify_move(
+            promotion,
+            promotion,
+            _white_score(100),
+            _white_score(300),
+            0,
+            0,
+            0,
+            best_score=_white_score(300),
+            second_score=_white_score(-300),
+            board_before=promotion_board,
+            board_after=promotion_after,
+        )
+        == "Best"
+    )
 
 
 def test_cp_loss_is_mover_relative_and_never_uses_absolute_delta():
@@ -437,8 +507,21 @@ def test_cp_loss_is_mover_relative_and_never_uses_absolute_delta():
 
 def test_coach_comments():
     """Verify coach feedback strings are non-empty and tailored to classification."""
-    for label in ["Brilliant", "Great", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder", "Miss", "Missed Win", "Missed Mate", "Theory", "Forced"]:
+    for label in [
+        "Brilliant",
+        "Great",
+        "Best",
+        "Excellent",
+        "Good",
+        "Inaccuracy",
+        "Mistake",
+        "Blunder",
+        "Miss",
+        "Missed Win",
+        "Missed Mate",
+        "Theory",
+        "Forced",
+    ]:
         comment = get_coach_comment(label, "e4", "e4", 0, "W")
         assert isinstance(comment, str)
         assert len(comment) > 5
-

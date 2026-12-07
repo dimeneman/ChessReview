@@ -33,7 +33,7 @@ def sample_pgn() -> str:
         '[White "Player1"]\n'
         '[Black "Player2"]\n'
         '[Result "1-0"]\n\n'
-        '1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n'
+        "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n"
     )
 
 
@@ -53,4 +53,3 @@ def sample_fen_checkmate() -> str:
 def sample_fen_stalemate() -> str:
     """Returns a classic stalemate position FEN."""
     return "k7/8/1Q6/8/8/8/8/7K b - - 0 1"
-

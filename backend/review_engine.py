@@ -9,7 +9,8 @@ import io
 import json
 import math
 import os
-from typing import Any, Dict, Generator, List, Optional
+from collections.abc import Generator
+from typing import Any
 
 import chess
 import chess.engine
@@ -31,14 +32,18 @@ BRILLIANT_CP_GAP: int = settings.BRILLIANT_CP_GAP
 CP_LOSS_CAP: int = settings.CP_LOSS_CAP
 
 # ----------------- Load Openings JSON (Cached In-Memory) -----------------
-_OPENINGS_DB: Dict[str, str] = {}
+_OPENINGS_DB: dict[str, str] = {}
 try:
     if os.path.exists(OPENINGS_JSON_PATH):
-        with open(OPENINGS_JSON_PATH, "r", encoding="utf-8") as f:
+        with open(OPENINGS_JSON_PATH, encoding="utf-8") as f:
             _OPENINGS_DB = json.load(f)
-        logger.info(f"Successfully loaded {len(_OPENINGS_DB)} chess opening positions from {OPENINGS_JSON_PATH}")
+        logger.info(
+            f"Successfully loaded {len(_OPENINGS_DB)} chess opening positions from {OPENINGS_JSON_PATH}"
+        )
     else:
-        logger.warning(f"Openings file not found at {OPENINGS_JSON_PATH}. Opening detection will be disabled.")
+        logger.warning(
+            f"Openings file not found at {OPENINGS_JSON_PATH}. Opening detection will be disabled."
+        )
 except Exception as exc:
     logger.error(f"Failed to load openings from {OPENINGS_JSON_PATH}: {exc}")
     _OPENINGS_DB = {}
@@ -68,12 +73,12 @@ def cp_loss_to_accuracy(cp_loss: int) -> float:
     return max(0.0, min(100.0, accuracy))
 
 
-def average(lst: List[float]) -> float:
+def average(lst: list[float]) -> float:
     """Computes arithmetic mean with a default fallback of 100.0 for empty lists."""
     return sum(lst) / len(lst) if lst else 100.0
 
 
-def eval_to_bar(score: Optional[chess.engine.PovScore]) -> float:
+def eval_to_bar(score: chess.engine.PovScore | None) -> float:
     """
     Normalizes a chess.engine score into an evaluation bar float in [-1.0, +1.0].
     Positive indicates White advantage; negative indicates Black advantage.
@@ -95,8 +100,8 @@ def eval_to_bar(score: Optional[chess.engine.PovScore]) -> float:
 
 # ----------------- Move Classification -----------------
 def _score_for_side(
-    score: Optional[chess.engine.Score], side: chess.Color
-) -> Optional[chess.engine.Score]:
+    score: chess.engine.Score | None, side: chess.Color
+) -> chess.engine.Score | None:
     """Return an engine score from ``side``'s point of view.
 
     The review loop passes white-relative ``Score`` objects, while callers may
@@ -113,9 +118,7 @@ def _score_for_side(
         return None
 
 
-def _score_cp_for_side(
-    score: Optional[chess.engine.Score], side: chess.Color
-) -> Optional[int]:
+def _score_cp_for_side(score: chess.engine.Score | None, side: chess.Color) -> int | None:
     relative = _score_for_side(score, side)
     if relative is None or relative.is_mate():
         return None
@@ -126,9 +129,7 @@ def _score_cp_for_side(
         return None
 
 
-def _mate_for_side(
-    score: Optional[chess.engine.Score], side: chess.Color
-) -> Optional[int]:
+def _mate_for_side(score: chess.engine.Score | None, side: chess.Color) -> int | None:
     relative = _score_for_side(score, side)
     if relative is None:
         return None
@@ -145,10 +146,10 @@ def _expected_points_from_cp(cp: int) -> float:
 
 
 def expected_points_loss(
-    score_before: Optional[chess.engine.Score],
-    score_after: Optional[chess.engine.Score],
+    score_before: chess.engine.Score | None,
+    score_after: chess.engine.Score | None,
     side: chess.Color,
-) -> Optional[float]:
+) -> float | None:
     """Expected-points lost by ``side`` between the best root and played move.
 
     Mate scores are represented as certain win/loss for this calculation. Mate
@@ -171,8 +172,8 @@ def expected_points_loss(
 
 
 def _cp_loss_from_scores(
-    score_before: Optional[chess.engine.Score],
-    score_after: Optional[chess.engine.Score],
+    score_before: chess.engine.Score | None,
+    score_after: chess.engine.Score | None,
     side: chess.Color,
 ) -> int:
     """Return non-negative mover-relative CP loss without penalizing gains."""
@@ -237,9 +238,7 @@ def _capture_result(board: chess.Board, move: chess.Move, side: chess.Color) -> 
     return best_result - baseline
 
 
-def _capture_wins_free_material(
-    board: chess.Board, victim_square: int, side: chess.Color
-) -> bool:
+def _capture_wins_free_material(board: chess.Board, victim_square: int, side: chess.Color) -> bool:
     """Whether the victim could have been won at a positive material margin."""
     for candidate in list(board.legal_moves):
         if not board.is_capture(candidate):
@@ -251,25 +250,23 @@ def _capture_wins_free_material(
     return False
 
 
-def _hanging_piece_risks(
-    board: chess.Board, side: chess.Color
-) -> Dict[int, int]:
+def _hanging_piece_risks(board: chess.Board, side: chess.Color) -> dict[int, int]:
     """Find newly capturable non-pawn pieces worth at least two pawns.
 
     The opposing side must actually have a legal capture, and an immediate
     recapture is included in the material result. A capture that permits mate
     in one is treated as poisoned and therefore is not sacrifice evidence.
     """
-    risks: Dict[int, int] = {}
+    risks: dict[int, int] = {}
     if board.is_game_over():
         return risks
-    captures = [
-        move for move in list(board.legal_moves)
-        if board.is_capture(move)
-    ]
+    captures = [move for move in list(board.legal_moves) if board.is_capture(move)]
     for square, piece in board.piece_map().items():
         if piece.color != side or piece.piece_type not in (
-            chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN
+            chess.KNIGHT,
+            chess.BISHOP,
+            chess.ROOK,
+            chess.QUEEN,
         ):
             continue
         for capture in captures:
@@ -302,8 +299,8 @@ def _hanging_piece_risks(
 
 def _is_voluntary_sound_sacrifice(
     move: chess.Move,
-    board_before: Optional[chess.Board],
-    board_after: Optional[chess.Board],
+    board_before: chess.Board | None,
+    board_after: chess.Board | None,
     side: chess.Color,
 ) -> bool:
     """Conservative Brilliant heuristic based on a real hanging piece.
@@ -332,9 +329,7 @@ def _is_voluntary_sound_sacrifice(
         piece = board_after.piece_at(square)
         previous_piece = board_before.piece_at(square)
         is_new_piece_or_threat = (
-            square == move.to_square
-            or previous_piece != piece
-            or square not in previous_attacked
+            square == move.to_square or previous_piece != piece or square not in previous_attacked
         )
         if square == move.to_square and board_before.attackers(not side, move.from_square):
             # Do not reward moving a piece that was already under attack to a
@@ -347,9 +342,9 @@ def _is_voluntary_sound_sacrifice(
 
 def _critical_move_candidate(
     move: chess.Move,
-    board_before: Optional[chess.Board],
-    score_after: Optional[chess.engine.Score],
-    second_score: Optional[chess.engine.Score],
+    board_before: chess.Board | None,
+    score_after: chess.engine.Score | None,
+    second_score: chess.engine.Score | None,
     side: chess.Color,
 ) -> bool:
     """Shared gate for Great and Brilliant: voluntary and still sound."""
@@ -382,12 +377,12 @@ def _critical_move_candidate(
 
 def _is_critical_best_move(
     move: chess.Move,
-    best_move: Optional[chess.Move],
-    board_before: Optional[chess.Board],
-    score_before: Optional[chess.engine.Score],
-    score_after: Optional[chess.engine.Score],
-    best_score: Optional[chess.engine.Score],
-    second_score: Optional[chess.engine.Score],
+    best_move: chess.Move | None,
+    board_before: chess.Board | None,
+    score_before: chess.engine.Score | None,
+    score_after: chess.engine.Score | None,
+    best_score: chess.engine.Score | None,
+    second_score: chess.engine.Score | None,
     side: chess.Color,
 ) -> bool:
     if (
@@ -395,9 +390,7 @@ def _is_critical_best_move(
         or best_move is None
         or move != best_move
         or second_score is None
-        or not _critical_move_candidate(
-            move, board_before, score_after, second_score, side
-        )
+        or not _critical_move_candidate(move, board_before, score_after, second_score, side)
     ):
         return False
 
@@ -419,9 +412,7 @@ def _is_critical_best_move(
     )
 
 
-def _score_expected_points(
-    score: Optional[chess.engine.Score], side: chess.Color
-) -> Optional[float]:
+def _score_expected_points(score: chess.engine.Score | None, side: chess.Color) -> float | None:
     relative = _score_for_side(score, side)
     if relative is None:
         return None
@@ -433,10 +424,10 @@ def _score_expected_points(
 
 
 def _classify_mate_distance(
-    score_before: Optional[chess.engine.Score],
-    score_after: Optional[chess.engine.Score],
+    score_before: chess.engine.Score | None,
+    score_after: chess.engine.Score | None,
     side: chess.Color,
-) -> Optional[str]:
+) -> str | None:
     before = _mate_for_side(score_before, side)
     after = _mate_for_side(score_after, side)
     if before is None or after is None or before == 0 or after == 0:
@@ -450,10 +441,7 @@ def _classify_mate_distance(
 
     # The winning side wants to shorten mate; the losing side wants to extend
     # it. Mate scores are from the mover's perspective here.
-    distance_loss = (
-        after - before if before > 0
-        else abs(before) - abs(after)
-    )
+    distance_loss = after - before if before > 0 else abs(before) - abs(after)
     distance_loss = max(0, distance_loss)
     if distance_loss == 0:
         return "Best"  # Preserving mate or extending an unavoidable mate is best.
@@ -466,19 +454,19 @@ def _classify_mate_distance(
 
 def classify_move(
     move: chess.Move,
-    best_move: Optional[chess.Move],
-    score_before: Optional[chess.engine.Score],
-    score_after: Optional[chess.engine.Score],
+    best_move: chess.Move | None,
+    score_before: chess.engine.Score | None,
+    score_after: chess.engine.Score | None,
     cp_loss: int,
     material_before: int,
     material_after: int,
-    best_score: Optional[chess.engine.Score] = None,
-    second_score: Optional[chess.engine.Score] = None,
+    best_score: chess.engine.Score | None = None,
+    second_score: chess.engine.Score | None = None,
     brilliant_cp_gap: int = BRILLIANT_CP_GAP,
-    board_before: Optional[chess.Board] = None,
-    board_after: Optional[chess.Board] = None,
-    legal_move_count: Optional[int] = None,
-    previous_win_percent_loss: Optional[float] = None,
+    board_before: chess.Board | None = None,
+    board_after: chess.Board | None = None,
+    legal_move_count: int | None = None,
+    previous_win_percent_loss: float | None = None,
     is_book_move: bool = False,
 ) -> str:
     """
@@ -506,8 +494,11 @@ def classify_move(
 
     before_mate = _mate_for_side(score_before, side)
     after_mate = _mate_for_side(score_after, side)
-    if score_after is not None and before_mate is not None and before_mate > 0 and (
-        after_mate is None or after_mate <= 0
+    if (
+        score_after is not None
+        and before_mate is not None
+        and before_mate > 0
+        and (after_mate is None or after_mate <= 0)
     ):
         return "Missed Mate"
 
@@ -535,9 +526,7 @@ def classify_move(
 
     is_best = best_move is not None and move == best_move
     if is_best:
-        if _critical_move_candidate(
-            move, board_before, score_after, second_score, side
-        ):
+        if _critical_move_candidate(move, board_before, score_after, second_score, side):
             if _is_voluntary_sound_sacrifice(move, board_before, board_after, side):
                 return "Brilliant"
             if _is_critical_best_move(
@@ -613,7 +602,7 @@ def review_game(
     depth: int = DEFAULT_DEPTH,
     return_eval_graph_image: bool = False,
     multipv: int = DEFAULT_MULTIPV,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Parses a PGN string and evaluates every move using Stockfish.
     Returns complete analysis results including accuracies, classifications, and eval graph.
@@ -637,7 +626,7 @@ def review_game(
         logger.error(f"Could not initialize Stockfish engine at '{engine_path}': {exc}")
         return {"error": f"Could not start engine at '{engine_path}': {exc}"}
 
-    results: Dict[str, Any] = {
+    results: dict[str, Any] = {
         "moves": [],
         "opening": None,
         "white_accuracy": None,
@@ -647,13 +636,13 @@ def review_game(
 
     move_no = 1
     ply_count = 0
-    played_moves_san: List[str] = []
-    current_opening: Optional[str] = None
-    previous_win_percent_loss: Optional[float] = None
+    played_moves_san: list[str] = []
+    current_opening: str | None = None
+    previous_win_percent_loss: float | None = None
 
-    white_accuracies: List[float] = []
-    black_accuracies: List[float] = []
-    eval_graph: List[float] = []
+    white_accuracies: list[float] = []
+    black_accuracies: list[float] = []
+    eval_graph: list[float] = []
 
     try:
         for move in game.mainline_moves():
@@ -880,13 +869,15 @@ def review_game_stream(
     white_name = headers.get("White", "White")
     black_name = headers.get("Black", "Black")
 
-    yield json.dumps({
-        "type": "init",
-        "total_ply": total_ply,
-        "players": {"white": white_name, "black": black_name},
-    }) + "\n"
+    yield json.dumps(
+        {
+            "type": "init",
+            "total_ply": total_ply,
+            "players": {"white": white_name, "black": black_name},
+        }
+    ) + "\n"
 
-    results: Dict[str, Any] = {
+    results: dict[str, Any] = {
         "moves": [],
         "opening": None,
         "white_accuracy": None,
@@ -897,13 +888,13 @@ def review_game_stream(
 
     move_no = 1
     ply_count = 0
-    played_moves_san: List[str] = []
-    current_opening: Optional[str] = None
-    previous_win_percent_loss: Optional[float] = None
+    played_moves_san: list[str] = []
+    current_opening: str | None = None
+    previous_win_percent_loss: float | None = None
 
-    white_accuracies: List[float] = []
-    black_accuracies: List[float] = []
-    eval_graph: List[float] = []
+    white_accuracies: list[float] = []
+    black_accuracies: list[float] = []
+    eval_graph: list[float] = []
 
     try:
         for move in game.mainline_moves():
@@ -916,12 +907,14 @@ def review_game_stream(
 
             # Emit incremental progress event
             pct = round(((ply_count) / max(total_ply, 1)) * 100, 1)
-            yield json.dumps({
-                "type": "progress",
-                "ply": ply_count + 1,
-                "cur_move": san_played_raw,
-                "percent": pct,
-            }) + "\n"
+            yield json.dumps(
+                {
+                    "type": "progress",
+                    "ply": ply_count + 1,
+                    "cur_move": san_played_raw,
+                    "percent": pct,
+                }
+            ) + "\n"
 
             cp_loss = 0
             san_best = "-"

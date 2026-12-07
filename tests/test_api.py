@@ -97,4 +97,3 @@ def test_fetch_games_validation(client: TestClient):
     # Invalid year < 2000
     response = client.post("/fetch-games", json={"username": "hikaru", "year": 1999, "month": 5})
     assert response.status_code == 422
-

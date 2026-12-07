@@ -5,6 +5,7 @@ Provides clean, structured logging with timestamps, levels, and module names.
 
 import logging
 import sys
+
 from config import settings
 
 
@@ -38,4 +39,3 @@ def setup_logger(name: str = "chessreview") -> logging.Logger:
 
 # Default application logger
 logger = setup_logger("chessreview")
-

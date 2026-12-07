@@ -3,7 +3,7 @@ Live position analysis module for ChessReview Backend.
 Evaluates individual chess board positions (FEN) using Stockfish.
 """
 
-from typing import Any, Dict
+from typing import Any
 
 import chess
 import chess.engine
@@ -14,7 +14,7 @@ from logger import logger
 ENGINE_PATH: str = settings.STOCKFISH_PATH
 
 
-def analyze_position(fen: str, depth: int = 15) -> Dict[str, Any]:
+def analyze_position(fen: str, depth: int = 15) -> dict[str, Any]:
     """
     Analyzes a single FEN chess position.
     Returns the evaluation score, best move, best SAN, side to move,

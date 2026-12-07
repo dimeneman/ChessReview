@@ -6,7 +6,6 @@ Centralizes environment variables and runtime settings with production defaults.
 import os
 import shutil
 from pathlib import Path
-from typing import List
 
 
 class Settings:
@@ -26,7 +25,7 @@ class Settings:
     CORS_ORIGINS_RAW: str = os.getenv("CORS_ORIGINS", "*")
 
     @property
-    def CORS_ORIGINS(self) -> List[str]:
+    def CORS_ORIGINS(self) -> list[str]:
         if self.CORS_ORIGINS_RAW.strip() == "*":
             return ["*"]
         return [origin.strip() for origin in self.CORS_ORIGINS_RAW.split(",") if origin.strip()]
@@ -96,4 +95,3 @@ class Settings:
 
 
 settings = Settings()
-

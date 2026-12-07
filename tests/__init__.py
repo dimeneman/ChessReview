@@ -1,4 +1,3 @@
 """
 ChessReview Automated Test Suite.
 """
-

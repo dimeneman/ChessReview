@@ -8,8 +8,8 @@ import os
 import shutil
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from typing import Any, Dict
+from datetime import UTC, datetime
+from typing import Any
 
 import requests
 from fastapi import Body, FastAPI, HTTPException, Request, Response, status
@@ -34,7 +34,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"Configured Stockfish Path: {settings.STOCKFISH_PATH}")
 
     # Verify Stockfish availability
-    engine_exists = os.path.exists(settings.STOCKFISH_PATH) or (shutil.which(settings.STOCKFISH_PATH) is not None)
+    engine_exists = os.path.exists(settings.STOCKFISH_PATH) or (
+        shutil.which(settings.STOCKFISH_PATH) is not None
+    )
     if engine_exists:
         logger.info("Stockfish engine located successfully.")
     else:
@@ -57,6 +59,7 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
 
 # ----------------- Middleware -----------------
 # Request execution time logging middleware
@@ -85,16 +88,21 @@ app.add_middleware(
 # ----------------- Request / Response Models -----------------
 class PGNRequest(BaseModel):
     """Request payload containing a full PGN string."""
+
     pgn: str = Field(..., description="Portable Game Notation (PGN) text string of the chess game.")
 
 
 class AnalyzeRequest(BaseModel):
     """Request payload containing a FEN position string."""
-    fen: str = Field(..., description="Forsyth-Edwards Notation (FEN) string representing board position.")
+
+    fen: str = Field(
+        ..., description="Forsyth-Edwards Notation (FEN) string representing board position."
+    )
 
 
 class FetchGamesRequest(BaseModel):
     """Request payload for querying Chess.com public archives."""
+
     username: str = Field(..., min_length=1, max_length=50, description="Chess.com username")
     year: int = Field(..., ge=2000, le=2100, description="Archive year (e.g., 2026)")
     month: int = Field(..., ge=1, le=12, description="Archive month (1-12)")
@@ -107,7 +115,7 @@ class FetchGamesRequest(BaseModel):
     summary="Root Service Status",
     description="Returns basic service information and documentation links.",
 )
-def root() -> Dict[str, Any]:
+def root() -> dict[str, Any]:
     return {
         "service": "ChessReview API",
         "version": "1.0.0",
@@ -123,8 +131,10 @@ def root() -> Dict[str, Any]:
     summary="Health Check Endpoint",
     description="Reports service operational status, uptime, version, and engine binary availability for Docker and Kubernetes probes.",
 )
-def health_check() -> Dict[str, Any]:
-    engine_available = os.path.exists(settings.STOCKFISH_PATH) or (shutil.which(settings.STOCKFISH_PATH) is not None)
+def health_check() -> dict[str, Any]:
+    engine_available = os.path.exists(settings.STOCKFISH_PATH) or (
+        shutil.which(settings.STOCKFISH_PATH) is not None
+    )
     uptime_seconds = round(time.time() - START_TIME, 2)
 
     status_str = "healthy" if engine_available else "degraded"
@@ -136,7 +146,7 @@ def health_check() -> Dict[str, Any]:
         "uptime_seconds": uptime_seconds,
         "engine_available": engine_available,
         "engine_path": settings.STOCKFISH_PATH,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
@@ -147,7 +157,7 @@ def health_check() -> Dict[str, Any]:
     summary="Full Game Review (JSON Body)",
     description="Analyzes an entire PGN game and returns move classifications, accuracy scores, and evaluation graph.",
 )
-def review(req: PGNRequest) -> Dict[str, Any]:
+def review(req: PGNRequest) -> dict[str, Any]:
     if not req.pgn.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -165,7 +175,7 @@ def review(req: PGNRequest) -> Dict[str, Any]:
 def review_raw(
     pgn: str = Body(..., media_type="text/plain"),
     depth: int = 18,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if not pgn.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -204,7 +214,7 @@ def review_stream(
     summary="Live FEN Position Evaluation",
     description="Analyzes a single FEN position and returns best move, evaluation, and game state.",
 )
-def analyze(req: AnalyzeRequest) -> Dict[str, Any]:
+def analyze(req: AnalyzeRequest) -> dict[str, Any]:
     if not req.fen.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -220,7 +230,7 @@ def analyze(req: AnalyzeRequest) -> Dict[str, Any]:
     summary="Fetch Monthly Chess.com Games",
     description="Queries the public Chess.com Archives API for a player's games in a given year/month.",
 )
-def fetch_games(req: FetchGamesRequest) -> Dict[str, Any]:
+def fetch_games(req: FetchGamesRequest) -> dict[str, Any]:
     url = f"https://api.chess.com/pub/player/{req.username}/games/{req.year}/{req.month:02d}"
     headers = {
         "User-Agent": "ChessReviewApp/1.0 (https://github.com/ChessReview; contact@example.com)"
