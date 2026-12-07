@@ -32,8 +32,10 @@ export function getClassificationStyle(label) {
             return { img: mistakeImg, color: "#e6912c", label: "Mistake" };
         case "Blunder":
             return { img: blunderImg, color: "#ca3431", label: "Blunder" };
+        case "Miss":
+            return { img: missImg, color: "#e6912c", label: "Miss" };
         case "Missed Win":
-            return { img: missImg, color: "#e6912c", label: "Missed Win" };
+            return { img: missImg, color: "#e6912c", label: "Miss" };
         case "Missed Mate":
             return { img: missImg, color: "#e6912c", label: "Missed Mate" };
         case "Theory":

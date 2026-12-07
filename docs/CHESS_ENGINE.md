@@ -45,21 +45,31 @@ $$\text{Accuracy}_{\text{side}} = \frac{1}{N} \sum_{i=1}^{N} \text{Accuracy}_i$$
 
 ## 3. Move Classification Matrix
 
-ChessReview classifies moves into a discrete 11-tier taxonomy modeled after Chess.com's Game Review:
+Centipawn loss is retained for the existing API and accuracy calculation. The classifier grades ordinary moves by **Expected Points (EP) loss** from the mover's point of view:
 
-| Classification | Icon / Color | Criteria |
-| :--- | :--- | :--- |
-| **Brilliant** | :gem: Cyan | Either: (1) MultiPV CP gap between best move and 2nd best $\ge 300\text{ cp}$, OR (2) Material sacrifice ($\text{mat}_{\text{after}} < \text{mat}_{\text{before}}$) that maintains or significantly increases winning eval ($\ge +200\text{ cp}$). |
-| **Great** | :star: Blue | The move matches the engine's best move in a critical position where the evaluation advantage is significant ($|S_{\text{before}}| > 200\text{ cp}$). |
-| **Best** | :white_check_mark: Green | The move matches the engine's highest-scoring engine recommendation ($m = m_{\text{best}}$). |
-| **Excellent** | :thumbsup: Lime | Suboptimal move, but with minimal evaluation loss: $\text{cp\_loss} \le 20\text{ cp}$. |
-| **Good** | :ok_hand: Green-Yellow | Decent move maintaining the position: $20 < \text{cp\_loss} \le 50\text{ cp}$. |
-| **Inaccuracy** | :warning: Yellow | Mild inaccuracy: $50 < \text{cp\_loss} \le 100\text{ cp}$. |
-| **Mistake** | :orange_circle: Orange | Notable positional degradation: $100 < \text{cp\_loss} \le 300\text{ cp}$. |
-| **Blunder** | :x: Red | Severe tactical failure: $\text{cp\_loss} > 300\text{ cp}$. |
-| **Missed Win** | :broken_heart: Burgundy | Position was winning before the move ($S_{\text{before}} > 500\text{ cp}$), but dropped below winning threshold ($S_{\text{after}} < 200\text{ cp}$). |
-| **Missed Mate** | :dart: Magenta | Forced mate was available before the move ($S_{\text{before}} = \text{Mate}(n)$), but lost after move ($S_{\text{after}} \neq \text{Mate}$). |
-| **Theory** | :books: Brown | Move matches known master openings recorded in `openings.json` database. |
+$$EP(cp) = \frac{1}{1 + e^{-0.0035cp}}, \qquad EP_{loss} = \max(0, EP_{before} - EP_{after})$$
+
+Mate scores are treated as a certain win/loss for EP; mate-to-mate moves additionally compare mate distance so delaying a forced mate is not reported as Best. The ordinary EP bands are exclusive upper bounds:
+
+| Classification | EP loss / condition |
+| :--- | :--- |
+| **Best** | Engine top move, or less than 0.01 EP loss |
+| **Excellent** | 0.01 to less than 0.045 EP loss |
+| **Good** | 0.045 to less than 0.08 EP loss (WintrChess calls this “Okay”) |
+| **Inaccuracy** | 0.08 to less than 0.12 EP loss |
+| **Mistake** | 0.12 to less than 0.22 EP loss |
+| **Blunder** | 0.22 EP loss or more |
+| **Forced** | Only one legal move was available before the move |
+| **Theory** | Resulting board placement matches a position in `openings.json` |
+| **Great** | Best move in a critical position: the second line loses at least 0.10 EP, the resulting position is not losing, and the move is not a free-material capture or a forced response |
+| **Brilliant** | Best move in a sound, voluntary piece offer: a new non-pawn piece is legally capturable for a net loss of at least two pawns, the mover is not left losing, and the move is not a promotion or forced response |
+| **Miss** | Opponent's previous move lost at least 0.10 EP, and this move gives back 70% to less than 140% of that opportunity |
+| **Missed Win** | Compatibility label when the mover-relative score drops from above +5.00 to below +2.00 pawns |
+| **Missed Mate** | Mover had a forced mate and the played move loses that forced win |
+
+Forced and Theory take precedence. Checkmate is Best. Miss and Missed Win are evaluated before the ordinary EP bands. Brilliant and Great can replace Best only when the move is the engine's top choice and passes their tactical gates. The optional `brilliant_cp_gap` argument remains accepted for compatibility, but a MultiPV centipawn gap alone no longer creates a Brilliant label.
+
+The Brilliant detector checks legal captures and immediate recaptures, including the en-passant capture square. It is intentionally a bounded tactical heuristic rather than a full static-exchange search. See [the classification review](MOVE_CLASSIFICATION_REVIEW.md) for the WintrChess comparison, test examples, and limitations.
 
 ---
 

@@ -46,3 +46,35 @@
 .animate-fade-in {
   animation: fadeIn 0.4s ease-out forwards;
 }
+
+/* Keep board motion on the compositor and give square-to-square moves a clean ease-out. */
+.chessboard-premium [data-piece] {
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1) !important;
+}
+
+@keyframes chess-piece-capture {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+
+.chess-piece-capture {
+  animation: chess-piece-capture 240ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chessboard-premium [data-piece] {
+    transition-duration: 0ms !important;
+  }
+
+  .chess-piece-capture {
+    animation: none;
+    opacity: 0;
+  }
+}

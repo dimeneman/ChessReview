@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { Chess } from "chess.js";
 
 import PGNInput from "./components/PGNInput";
@@ -12,6 +12,11 @@ import CoachPanel from "./components/CoachPanel";
 import PromotionModal from "./components/PromotionModal";
 import ThemeSelector from "./components/ThemeSelector";
 import { BOARD_THEMES } from "./utils/themes";
+import {
+  classifyExpectedPointsLoss,
+  cpLossForMover,
+  expectedPointsLoss,
+} from "./utils/moveQuality";
 import { reviewGameStream, analyzePosition } from "./api";
 import GameImportModal from "./components/GameImportModal";
 import AnalysisLoader from "./components/AnalysisLoader";
@@ -81,6 +86,11 @@ const playMoveSound = (move, chess) => {
   playTrack(audio.move);
 };
 
+const getCapturedSquare = (move) => {
+  if (!move?.captured) return null;
+  return move.flags?.includes("e") ? `${move.to[0]}${move.from[1]}` : move.to;
+};
+
 export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -92,10 +102,9 @@ export default function App() {
   const [fen, setFen] = useState("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   const [currentPly, setCurrentPly] = useState(0);
   const [lastMoveSquares, setLastMoveSquares] = useState([]);
+  const [captureSquare, setCaptureSquare] = useState(null);
+  const [captureAnimationId, setCaptureAnimationId] = useState(0);
   const [arrows, setArrows] = useState([]);
-  const [possibleMoves, setPossibleMoves] = useState([]);
-  /* Removed duplicates */
-  const [selectedSquare, setSelectedSquare] = useState(null);
   const [customMoveLabel, setCustomMoveLabel] = useState(null);
   const [deviationData, setDeviationData] = useState(null);
   const [promotionMove, setPromotionMove] = useState(null);
@@ -138,7 +147,7 @@ export default function App() {
     }
   };
 
-  const makeMove = async (move) => {
+  const makeMove = useCallback(async (move) => {
     const chess = chessRef.current;
 
     // Safety check: ensure robust move handling
@@ -158,8 +167,8 @@ export default function App() {
         const newFen = chess.fen();
         setFen(newFen);
         setLastMoveSquares([result.from, result.to]);
-        setPossibleMoves([]);
-        setSelectedSquare(null);
+        setCaptureSquare(getCapturedSquare(result));
+        if (result.captured) setCaptureAnimationId((id) => id + 1);
         setCustomMoveLabel(null);
 
         const moveIndex = chess.history().length - 1;
@@ -246,21 +255,12 @@ export default function App() {
             // Compute cp_loss only if label is still unresolved
             if (label === "Unknown" || (analysisBefore && !analysisBefore.error && label !== "Best" && label !== "Forced")) {
               const side = result.color; // 'w' or 'b'
-              let cpLossRaw;
-              if (side === 'w') {
-                cpLossRaw = evalBefore - evalAfter;
-              } else {
-                cpLossRaw = evalAfter - evalBefore;
-              }
-              cp_loss = Math.max(0, Math.round(cpLossRaw * 100));
-              console.log("[DeviationAnalysis] evalBefore:", evalBefore, "evalAfter:", evalAfter, "cp_loss:", cp_loss, "side:", side);
+              const pointsLoss = expectedPointsLoss(evalBefore, evalAfter, side);
+              cp_loss = cpLossForMover(evalBefore, evalAfter, side);
+              console.log("[DeviationAnalysis] evalBefore:", evalBefore, "evalAfter:", evalAfter, "cp_loss:", cp_loss, "points_loss:", pointsLoss, "side:", side);
 
               if (label !== "Best" && label !== "Forced") {
-                if (cp_loss <= 20) label = "Excellent";
-                else if (cp_loss <= 50) label = "Good";
-                else if (cp_loss <= 100) label = "Inaccuracy";
-                else if (cp_loss <= 300) label = "Mistake";
-                else label = "Blunder";
+                label = classifyExpectedPointsLoss(pointsLoss);
               }
             }
 
@@ -291,9 +291,9 @@ export default function App() {
       return false;
     }
     return false;
-  };
+  }, [data]);
 
-  const handleMoveAttempt = (from, to) => {
+  const handleMoveAttempt = useCallback((from, to) => {
     // Robust check: ask chess.js if this is a promotion
     try {
       const tempGame = new Chess(chessRef.current.fen());
@@ -303,85 +303,29 @@ export default function App() {
         promotion: 'q',
       });
 
+      if (!move) return false;
+
       // If the move is legal AND includes promotion flag
       if (move && move.flags.includes('p')) {
         setPromotionMove({ from, to });
-        return;
+        return false;
       }
     } catch (e) {
       // invalid move or error
+      return false;
     }
 
-    makeMove({
+    void makeMove({
       from,
       to,
       promotion: "q",
     });
-  };
-
-  const onDrop = ({ sourceSquare, targetSquare }) => {
-    handleMoveAttempt(sourceSquare, targetSquare);
-  };
-
-
-  const onSquareClick = (square) => {
-    if (selectedSquare) {
-      const move = possibleMoves.find(m => m.to === square);
-      if (move) {
-        handleMoveAttempt(selectedSquare, square);
-        return;
-      }
-    }
-
-    const piece = chessRef.current.get(square);
-    if (piece && piece.color === chessRef.current.turn()) {
-      if (selectedSquare === square) {
-        setSelectedSquare(null);
-        setPossibleMoves([]);
-      } else {
-        setSelectedSquare(square);
-        const moves = chessRef.current.moves({
-          square: square,
-          verbose: true
-        });
-        setPossibleMoves(moves.map(move => ({
-          to: move.to,
-          isCapture: move.flags.includes("c") || move.flags.includes("e")
-        })));
-      }
-    } else {
-      setSelectedSquare(null);
-      setPossibleMoves([]);
-    }
-  };
-
-  const onMouseOverSquare = (square) => {
-    if (selectedSquare) return;
-
-    const moves = chessRef.current.moves({
-      square: square,
-      verbose: true
-    });
-    if (moves.length === 0) {
-      setPossibleMoves([]);
-      return;
-    }
-    setPossibleMoves(moves.map(move => ({
-      to: move.to,
-      isCapture: move.flags.includes("c") || move.flags.includes("e")
-    })));
-  };
-
-  const onMouseOutSquare = () => {
-    if (selectedSquare) return;
-    setPossibleMoves([]);
-  };
+    return true;
+  }, [makeMove]);
 
   const loadPosition = (ply, playSound = true) => {
     if (!data || !data.moves) return;
 
-    setSelectedSquare(null);
-    setPossibleMoves([]);
     setCustomMoveLabel(null);
     setDeviationData(null);
     setLiveEval(null);
@@ -412,6 +356,8 @@ export default function App() {
     const newFen = chess.fen();
     setFen(newFen);
     setCurrentPly(ply);
+    setCaptureSquare(getCapturedSquare(lastMove));
+    if (lastMove?.captured) setCaptureAnimationId((id) => id + 1);
 
     if (lastMove) {
       setLastMoveSquares([lastMove.from, lastMove.to]);
@@ -460,6 +406,15 @@ export default function App() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [data, currentPly]);
+
+  const boardDarkSquareStyle = useMemo(
+    () => ({ backgroundColor: BOARD_THEMES[currentTheme].dark }),
+    [currentTheme],
+  );
+  const boardLightSquareStyle = useMemo(
+    () => ({ backgroundColor: BOARD_THEMES[currentTheme].light }),
+    [currentTheme],
+  );
 
   if (error) {
     return (
@@ -578,17 +533,15 @@ export default function App() {
                   <ChessBoard
                     fen={fen}
                     lastMoveSquares={lastMoveSquares}
+                    captureSquare={captureSquare}
+                    captureAnimationId={captureAnimationId}
+                    gameRef={chessRef}
+                    onMoveAttempt={handleMoveAttempt}
                     lastMoveLabel={deviationData ? deviationData.label : (customMoveLabel || (currentMoveData ? currentMoveData.label : null))}
                     arrows={arrows}
-                    onDrop={onDrop}
-                    onMouseOverSquare={onMouseOverSquare}
-                    onMouseOutSquare={onMouseOutSquare}
-                    onSquareClick={onSquareClick}
-                    possibleMoves={possibleMoves}
-                    selectedSquare={selectedSquare}
                     orientation={orientation}
-                    darkSquareStyle={{ backgroundColor: BOARD_THEMES[currentTheme].dark }}
-                    lightSquareStyle={{ backgroundColor: BOARD_THEMES[currentTheme].light }}
+                    darkSquareStyle={boardDarkSquareStyle}
+                    lightSquareStyle={boardLightSquareStyle}
                   />
 
                   {/* Promotion Modal */}

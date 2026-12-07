@@ -56,6 +56,12 @@ export default function CoachPanel({ move, onNext, onPlayBestMove, theme }) {
             feedbackText = `${move.played_san} is a ${style.label.toLowerCase()}`;
         } else if (["Theory", "Book"].includes(style.label)) {
             feedbackText = `${move.played_san} is a book move`;
+        } else if (style.label === "Forced") {
+            feedbackText = `${move.played_san} was the only legal move`;
+        } else if (style.label === "Miss") {
+            feedbackText = `${move.played_san} missed the chance to capitalize`;
+        } else if (style.label === "Missed Mate") {
+            feedbackText = `${move.played_san} missed a forced checkmate`;
         } else {
             feedbackText = `${move.played_san} was played`;
         }

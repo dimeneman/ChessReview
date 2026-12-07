@@ -37,7 +37,7 @@ Designed with enterprise software engineering standards, ChessReview features mu
 
 ## ✨ Features
 
-* **Multi-Tier Move Classification:** Detects 11 distinct move categories including **Brilliant sacrifices**, **Missed Wins**, **Missed Mates**, and standard centipawn tiers.
+* **Multi-Tier Move Classification:** Detects 13 move categories using expected-points loss, critical-move and sacrifice checks, book recognition, forced-move handling, and Miss/Missed Mate detection.
 * **Real-Time Streaming Engine:** Emits real-time NDJSON progress events (`{"type": "progress", "ply": 14, "percent": 42.5}`) so users see instant feedback.
 * **Dynamic Evaluation Graph:** Interactive ply-by-ply centipawn trajectory tracking positional advantage swings.
 * **ECO Opening Detection:** Automatic identification of 3,300+ opening variations from FEN positions.
@@ -259,23 +259,19 @@ $$\text{Accuracy} = \max\left(0, \, \min\left(100, \, 100 - \frac{\text{cp\_loss
 
 ### Move Classification Taxonomy
 
-```
-+---------------------------------------------------------------------------------+
-| Classification | Centipawn Loss Range | Criteria                                |
-+----------------+----------------------+-----------------------------------------+
-| Brilliant (!!) | 0 cp                 | MultiPV CP delta >= 300 OR Sacrifice    |
-| Great (!)      | 0 cp                 | Critical position win in tight context  |
-| Best           | <= 5 cp              | Engine 1st choice                       |
-| Excellent      | <= 20 cp             | Strong playable alternative             |
-| Good           | <= 50 cp             | Minor positional concession             |
-| Inaccuracy     | <= 100 cp            | Loss of initiative                      |
-| Mistake        | <= 300 cp            | Significant disadvantage conceded       |
-| Blunder (??)   | > 300 cp             | Tactical failure or material loss       |
-| Missed Win     | Eval dropped > 300   | Winning eval (+5.00) dropped to equal   |
-| Missed Mate    | Lost forced mate     | Forced checkmate was available          |
-| Theory         | Book move            | Matches recorded master opening         |
-+----------------+----------------------+-----------------------------------------+
-```
+| Classification | Criteria |
+| --- | --- |
+| Brilliant | Best move that makes a sound, voluntary piece offer. |
+| Great | Critical best move where the second line loses at least 0.10 expected points. |
+| Best | Engine's top move or less than 0.01 expected points lost. |
+| Excellent / Good | Less than 0.045 / 0.08 expected points lost. |
+| Inaccuracy / Mistake / Blunder | Expected-points loss under 0.12 / 0.22 / 0.22 or more. |
+| Miss | Gives back a similar amount of the opponent's previous evaluation error. |
+| Forced | Only one legal move was available. |
+| Theory | Resulting position matches the openings database. |
+| Missed Win / Missed Mate | Loses a decisive winning position / a forced mate for the mover. |
+
+For full thresholds, ordering, examples, tests, and limitations, see [the move classification review](docs/MOVE_CLASSIFICATION_REVIEW.md).
 
 *For the mathematical proofs and engine mechanics, visit [docs/CHESS_ENGINE.md](docs/CHESS_ENGINE.md).*
 

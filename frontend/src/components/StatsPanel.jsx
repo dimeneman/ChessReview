@@ -11,7 +11,9 @@ const LABELS = [
     { name: 'Inaccuracy', color: 'text-orange-400', icon: '?!' },
     { name: 'Mistake', color: 'text-red-400', icon: '?' },
     { name: 'Blunder', color: 'text-red-600', icon: '??' },
-    { name: 'Missed Win', displayName: 'Miss', color: 'text-orange-600', icon: '⚠' },
+    { name: 'Miss', color: 'text-orange-600', icon: '⚠' },
+    { name: 'Missed Mate', color: 'text-orange-600', icon: '⚠' },
+    { name: 'Forced', color: 'text-lime-500', icon: '→' },
 ];
 
 export default function StatsPanel({ moves, opening }) {
@@ -23,8 +25,9 @@ export default function StatsPanel({ moves, opening }) {
         });
 
         moves.forEach(m => {
-            if (s[m.side] && s[m.side][m.label] !== undefined) {
-                s[m.side][m.label]++;
+            const category = m.label === 'Missed Win' ? 'Miss' : m.label;
+            if (s[m.side] && s[m.side][category] !== undefined) {
+                s[m.side][category]++;
             }
         });
         return s;
@@ -49,7 +52,6 @@ export default function StatsPanel({ moves, opening }) {
 
                 {LABELS.map(label => {
                     const style = getClassificationStyle(label.name);
-                    const isMissedWin = label.name === 'Missed Win';
 
                     return (
                         <div
@@ -61,11 +63,7 @@ export default function StatsPanel({ moves, opening }) {
                             </div>
 
                             <div className={`flex items-center justify-center gap-2 ${label.color} font-bold text-sm`}>
-                                {isMissedWin ? (
-                                    <span className="text-lg">{label.icon}</span>
-                                ) : (
-                                    style && style.img && <img src={style.img} alt={label.name} className="w-5 h-5 object-contain" />
-                                )}
+                                {style && style.img && <img src={style.img} alt={label.name} className="w-5 h-5 object-contain" />}
                                 <span>{label.displayName || label.name}</span>
                             </div>
 
