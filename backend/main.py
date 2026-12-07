@@ -13,6 +13,8 @@ from typing import Any
 
 import requests
 from fastapi import Body, FastAPI, HTTPException, Request, Response, status
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -59,6 +61,27 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(
+    request: Request, exc: RequestValidationError
+) -> Response:
+    # Required Body(...) parameters are validated before their endpoint runs.
+    # Keep the documented body required while translating only an absent raw PGN
+    # body into the same 400 response used for whitespace-only PGN text.
+    raw_pgn_routes = {"/review-raw", "/review-stream"}
+    missing_body = any(
+        error.get("loc") == ("body",) and error.get("type") == "missing"
+        for error in exc.errors()
+    )
+    if request.url.path in raw_pgn_routes and missing_body:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": "PGN text cannot be empty."},
+        )
+
+    return await request_validation_exception_handler(request, exc)
 
 
 # ----------------- Middleware -----------------
