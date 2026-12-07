@@ -72,8 +72,7 @@ async def handle_request_validation_error(
     # body into the same 400 response used for whitespace-only PGN text.
     raw_pgn_routes = {"/review-raw", "/review-stream"}
     missing_body = any(
-        error.get("loc") == ("body",) and error.get("type") == "missing"
-        for error in exc.errors()
+        error.get("loc") == ("body",) and error.get("type") == "missing" for error in exc.errors()
     )
     if request.url.path in raw_pgn_routes and missing_body:
         return JSONResponse(
